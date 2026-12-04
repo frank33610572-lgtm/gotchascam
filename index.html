@@ -744,7 +744,7 @@ function analyse(raw){
     const d = l.match(/^【(.+)】$/); if (d && !/[：:，。！]/.test(d[1]) && d[1].length <= 12 && /第|天|月|日|星期|週|今天|昨天/.test(d[1])){ day = d[1]; out.push({day}); return; }
     const m = l.match(/^([^：:【\s]{1,10})[：:](.*)$/); const who = m && !/^(LINE|ID|https?)$/i.test(m[1]) ? m[1].trim() : ''; const text = who ? m[2].trim() : l;
     const calm = CALM.test(l), mine = who === '我';
-    const hits = RULES.filter(r => r.re.test(l) && !(r.skip && r.skip.test(l)) && !(r.k === 'pressure' && calm) && !(mine && ['money', 'otp', 'platform', 'romance', 'pressure'].includes(r.k))).map(r => r.k);
+    const hits = RULES.filter(r => r.re.test(l) && !(r.skip && r.skip.test(l)) && !(r.k === 'pressure' && calm) && !(mine && ['money', 'otp', 'platform', 'romance', 'pressure', 'forward'].includes(r.k))).map(r => r.k);
     hits.forEach(k => { found[k] = (found[k] || 0) + 1; if (!first[k]) first[k] = text; });
     out.push({who, text, me:mine, hits, day});
   });
@@ -779,7 +779,7 @@ function analyse(raw){
   const strong = ['recover', 'malapp', 'pointsexp', 'travel', 'ship', 'bindpay', 'task', 'boss', 'rent', 'lovemoney', 'adult', 'unfreeze', 'extort', 'telecom', 'fake165', 'group', 'fakeurl', 'shorturl', 'foreign', 'platform', 'secrecy', 'profit', 'withdraw', 'authority', 'imperson', 'otp', 'card', 'remote', 'points', 'loan', 'cs', 'link', 'bill', 'freebie', 'job'];
   if (f('bill') && !f('link') && !f('money') && !f('pressure')) score = Math.min(score, 2);
   if (['otp', 'card', 'remote', 'withdraw', 'points', 'extort', 'fake165', 'unfreeze', 'fakeurl', 'ship', 'bindpay', 'malapp', 'recover', 'forward', 'cardless'].some(f)) score = Math.max(score, 6);
-  const onlyMoney = Object.keys(found).every(k => k === 'money'); if ((f('money') && !(onlyMoney && CALM.test(raw))) || f('link')) score = Math.max(score, 3); // 只要牽涉金錢或陌生連結，至少要提高警覺
+  if (f('money') || f('link')) score = Math.max(score, 3); // 只要牽涉金錢或陌生連結，至少要提高警覺
   if (f('authority') && (f('money') || f('secrecy') || f('card'))) score = Math.max(score, 6);
   if (f('authority') && /(冒用|盜領)/.test(raw) && /(轉接|筆錄|警察|檢察|書記官)/.test(raw)) score = Math.max(score, 6);
   const level = score >= 6 ? 'high' : score >= 3 ? 'mid' : 'low';
@@ -995,7 +995,7 @@ const FOLLOW = [
  {re:/(為什麼|為何|怎麼看出|怎麼判斷|哪裡(怪|有問題|可疑|不對)|根據什麼|理由)/, why:true},
  {re:/(如果|萬一|要是|假如).{0,10}(是真|真的是|不是詐騙|不是騙)/, a:r => ['自己查證就知道，不用冒險照做。', verifyOf(r), '真的單位不會因為你查證就生氣或取消。']},
  {re:/(知道|有|說得出|講得出|講出).{0,6}(我的?)?(名字|姓名|地址|訂單|電話|資料|身分證|生日|帳號|個資)/, a:r => ['知道你的資料，不代表他是真的。', '個資常從外洩的訂單或名單流出，詐騙集團會先說出你的資料讓你放心。', ['cs', 'ghost', 'buyer'].includes(tkey(r)) ? '假客服最常這樣做：先說對你的訂單，再叫你操作網銀。' : verifyOf(r)]},
- {re:/((先|可以|要不要|能不能|該不該|我想|如果我|我就).{0,6}(匯|轉|付|繳|入金|儲值|給他|給錢|借他|借給|買))|((匯|付|轉|給)一點)|試試看|小額/, a:r => r.level === 'low' ? ['看起來像一般往來。', '付之前還是確認一下：對方是本人、帳戶戶名對得上。'] : ['先不要付，一塊錢都不要。', PAYWHY[tkey(r)] || '先查證，確定是真的再說。', factLine(r) || (['imperson', 'money', 'boss'].includes(tkey(r)) ? '' : verifyOf(r))]},
+ {re:/((先|可以|要不要|能不能|該不該|我想|如果我|我就).{0,6}(匯|轉|付|繳|入金|儲值|給他|給錢|借他|借給|買))|((匯|付|轉|給)一點)|試試看|小額/, a:r => r.level === 'low' ? ['看起來像一般往來。', '付之前還是確認一下：對方是本人、帳戶戶名對得上。'] : (r.level === 'mid' && tkey(r) === 'money') ? ['先確認是本人再付。', '打對方原本的電話問一聲就好，帳戶戶名也要對得上。'] : ['先不要付，一塊錢都不要。', PAYWHY[tkey(r)] || '先查證，確定是真的再說。', factLine(r) || (['imperson', 'money', 'boss'].includes(tkey(r)) ? '' : verifyOf(r))]},
  {re:/((點|開|按|進去|打開).{0,4}(連結|網址|網站|link))|((連結|網址|網站).{0,6}(安全|可以點|能點|真的|正常|有毒))/i, a:r => { const sus = (r.links || []).filter(x => !x.official);
    if (sus.length) return ['不要點。', `「${sus[0].host}」${sus[0].fake ? '假冒官方，不是他們的網址' : '不是常見的官方網址'}。`, '要查的話，自己打開官方 App 或手動輸入官網。'];
    if ((r.links || []).length) return ['這個網址是官方的。', '不過最安全的做法，還是自己打開官方 App，不從訊息點進去。'];
